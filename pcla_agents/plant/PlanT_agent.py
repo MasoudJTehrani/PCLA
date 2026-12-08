@@ -251,11 +251,15 @@ class PlanTAgent(autonomous_agent.AutonomousAgent):
             for actor in cls_actors:
                 if actor.id == self._vehicle.id or actor.get_location().distance(ego_location) > self.max_actor_distance:
                     continue
+                if actor.type_id.startswith("static.trigger"):
+                    continue  # trigger volumes are not obstacles; CARLA 0.9.16 reports their extent as -inf
 
                 actor_transform = actor.get_transform()
                 actor_rotation = actor_transform.rotation
                 actor_matrix = np.array(actor_transform.get_matrix())
                 actor_extent = actor.bounding_box.extent
+                if not (np.isfinite(actor_extent.x) and np.isfinite(actor_extent.y)):
+                    continue
 
                 relative_yaw = t_u.normalize_angle_degree(actor_rotation.yaw - ego_yaw)
 
