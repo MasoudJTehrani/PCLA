@@ -294,8 +294,11 @@ class ObsManager(ObsManagerBase):
       static_transform = static.get_transform()
       static_location = static_transform.location
 
-      # Don't render dirt as the car can drive over it (unlike other static objects)
-      if self.is_within_distance(ev_loc, static_location) and not ('dirtdebris' in static.type_id):
+      # Don't render dirt as the car can drive over it (unlike other static objects).
+      # Trigger volumes (e.g. static.trigger.friction) are invisible zones, not obstacles; on CARLA 0.9.16
+      # their bounding box is also invalid (extent=-inf, location=NaN).
+      if (self.is_within_distance(ev_loc, static_location) and not ('dirtdebris' in static.type_id)
+          and not static.type_id.startswith('static.trigger')):
         bounding_box = carla.BoundingBox(static_transform.transform(static.bounding_box.location),
                                          static.bounding_box.extent)
         bounding_box.rotation = carla.Rotation(pitch=static.bounding_box.rotation.pitch +
