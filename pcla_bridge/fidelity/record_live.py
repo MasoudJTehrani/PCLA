@@ -72,7 +72,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--agent", required=True)
     ap.add_argument("--out", required=True)
-    ap.add_argument("--host", default="10.21.13.26")
+    ap.add_argument("--host", default="localhost")
     ap.add_argument("--port", type=int, default=2000)
     ap.add_argument("--route", default=DEFAULT_ROUTE)
     ap.add_argument("--town", default="Town02")

@@ -194,7 +194,7 @@ def main():
         description="Run each PCLA agent for a few frames and report inference time + FPS.")
     ap.add_argument("--host", default="localhost",
                     help="CARLA server IP. Use the remote server's IP if CARLA runs "
-                         "elsewhere, e.g. --host 10.21.13.26")
+                         "elsewhere, e.g. --host <carla-server-ip>")
     ap.add_argument("--port", type=int, default=2000)
     ap.add_argument("--town", default="Town02")
     ap.add_argument("--frames", type=int, default=45,

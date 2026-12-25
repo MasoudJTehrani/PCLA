@@ -4,13 +4,13 @@
 # exact live plan (diagnostic). Resumable: finished steps are skipped on a re-run.
 #
 # Usage:  bash run_campaign.sh [agent ...]          (default: one variant per family)
-# Env:    DATA=~/pcla_fidelity_data  RUNS=10  HOST=10.21.13.26
+# Env:    DATA=~/pcla_fidelity_data  RUNS=10  HOST=localhost
 #         PRUNE=1  delete frames/ of live_01.. after their replay (keeps live_00 whole)
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DATA="${DATA:-$HOME/pcla_fidelity_data}"
 RUNS="${RUNS:-10}"
-HOST="${HOST:-10.21.13.26}"
+HOST="${HOST:-localhost}"
 PRUNE="${PRUNE:-0}"
 PY="$HOME/miniconda3/envs/PCLA/bin/python"
 export PYTHONNOUSERSITE=1                 # ~/.local antlr4 breaks some agents

@@ -4,12 +4,12 @@
 # live↔bridge on the exact live plan; any residual on the GPS plan is the route origin.
 #
 # Usage:  bash run_control.sh [agent ...]   (default: tfv5_alltowns)
-# Env:    DATA=~/pcla_fidelity_data_control  RUNS=2  HOST=10.21.13.26
+# Env:    DATA=~/pcla_fidelity_data_control  RUNS=2  HOST=localhost
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DATA="${DATA:-$HOME/pcla_fidelity_data_control}"
 RUNS="${RUNS:-2}"
-HOST="${HOST:-10.21.13.26}"
+HOST="${HOST:-localhost}"
 PY="$HOME/miniconda3/envs/PCLA/bin/python"
 export PYTHONNOUSERSITE=1 PCLA_WATCHDOG_SEC=1200 WANDB_MODE=disabled
 AGENTS=("$@")

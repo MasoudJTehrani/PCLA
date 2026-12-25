@@ -26,8 +26,8 @@ and appended later (the run is resumable).
 
 Requires a running CARLA server (local or remote).
 Usage:
-    python make_sensor_packs.py --host 10.21.13.26 --agents neat_aim2dsem tfv4_lav_0 minddrive_05b
-    python make_sensor_packs.py --host 10.21.13.26            # all agents in agents.json
+    python make_sensor_packs.py --host <carla-server-ip> --agents neat_aim2dsem tfv4_lav_0 minddrive_05b
+    python make_sensor_packs.py --host <carla-server-ip>            # all agents in agents.json
 """
 import argparse
 import hashlib
