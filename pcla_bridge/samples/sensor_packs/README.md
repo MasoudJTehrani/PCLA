@@ -4,7 +4,7 @@ Each pack is a real capture of an agent's per-frame sensor input: the sensor lis
 
 Agents with **identical sensor rigs share one pack** (to save space); each pack folder is named to list every variant it covers (seed numbers dropped). Find your agent below:
 
-> **Declared vs. used.** A pack lists every sensor the agent *declares* (its `sensors()`), which for a few variants includes sensors the loaded checkpoint ignores. In particular `tfv6_noradar` and `tfv6_visiononly` still declare 4 radars (TransFuser-v6 hardcodes `radar=True` in `sensors()`), but their configs set `use_radar_detection=False`, so the model drops the radar branch. The bridge auto-fills those radars with empty “no detections” frames, so a radar-less source can still drive them; radar-using variants keep radar required.
+> **Declared vs. used.** A pack lists every sensor the agent *declares* (its `sensors()`), which for a few variants includes sensors the loaded checkpoint ignores. TransFuser-v6 hardcodes `radar=True` in `sensors()`, so every tfv6 variant declares 4 radars. Only `tfv6_visiononly` really ignores them: its radar-detection branch is off and it uses no LiDAR, so the bridge auto-fills its radars with empty “no detections” frames and a radar-less source can still drive it. `tfv6_noradar` also turns the detection branch off, but the agent merges the radar points into its LiDAR image, so its radar stays required, as for every other variant.
 
 | agent | sensor pack | sensors |
 |---|---|---|
@@ -13,9 +13,6 @@ Agents with **identical sensor rigs share one pack** (to save space); each pack 
 | `lav_lav` | [lav_lav+fast/](lav_lav+fast/) _(shares `lav_lav+fast`)_ | EGO, GPS, IMU, LIDAR, RGB_0, RGB_1, RGB_2, TEL_RGB |
 | `lbc_lb` | [lbc_lb+nc/](lbc_lb+nc/) _(shares `lbc_lb+nc`)_ | EGO, GPS, RGB_0, RGB_1, RGB_2 |
 | `lbc_nc` | [lbc_lb+nc/](lbc_lb+nc/) _(shares `lbc_lb+nc`)_ | EGO, GPS, RGB_0, RGB_1, RGB_2 |
-| `lmdrive_llama` | [lmdrive_llava+vicuna+llama/](lmdrive_llava+vicuna+llama/) _(shares `lmdrive_llava+vicuna+llama`)_ | rgb_front, rgb_left, rgb_right, rgb_rear, lidar, imu, gps, speed |
-| `lmdrive_llava` | [lmdrive_llava+vicuna+llama/](lmdrive_llava+vicuna+llama/) _(shares `lmdrive_llava+vicuna+llama`)_ | rgb_front, rgb_left, rgb_right, rgb_rear, lidar, imu, gps, speed |
-| `lmdrive_vicuna` | [lmdrive_llava+vicuna+llama/](lmdrive_llava+vicuna+llama/) _(shares `lmdrive_llava+vicuna+llama`)_ | rgb_front, rgb_left, rgb_right, rgb_rear, lidar, imu, gps, speed |
 | `minddrive_05b` | [orion_base+minddrive_05b+minddrive_3b/](orion_base+minddrive_05b+minddrive_3b/) _(shares `orion_base+minddrive_05b+minddrive_3b`)_ | CAM_FRONT, CAM_FRONT_LEFT, CAM_FRONT_RIGHT, CAM_BACK, CAM_BACK_LEFT, CAM_BACK_RIGHT, IMU, GPS, SPEED |
 | `minddrive_3b` | [orion_base+minddrive_05b+minddrive_3b/](orion_base+minddrive_05b+minddrive_3b/) _(shares `orion_base+minddrive_05b+minddrive_3b`)_ | CAM_FRONT, CAM_FRONT_LEFT, CAM_FRONT_RIGHT, CAM_BACK, CAM_BACK_LEFT, CAM_BACK_RIGHT, IMU, GPS, SPEED |
 | `neat_aim2ddepth` | [neat_aimbev+aim2dsem+aim2ddepth/](neat_aimbev+aim2dsem+aim2ddepth/) _(shares `neat_aimbev+aim2dsem+aim2ddepth`)_ | rgb, rgb_front, imu, gps, speed |
@@ -55,4 +52,7 @@ These agents cannot be driven from a real sensor source (the bridge refuses them
 | `carl_carlv11` | privileged: reads simulator ground-truth (ego pose / BEV map) |
 | `carl_plant_0` | privileged: reads simulator ground-truth (ego pose / BEV map) |
 | `carl_roach_0` | privileged: reads simulator ground-truth (ego pose / BEV map) |
+| `lmdrive_llama` | privileged: reads the CARLA world (HD map, traffic lights) to generate its instructions |
+| `lmdrive_llava` | privileged: reads the CARLA world (HD map, traffic lights) to generate its instructions |
+| `lmdrive_vicuna` | privileged: reads the CARLA world (HD map, traffic lights) to generate its instructions |
 | `plant2_plant2_0` | privileged: reads simulator ground-truth (ego pose / BEV map) |

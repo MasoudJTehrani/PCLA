@@ -37,6 +37,8 @@ bridge = PCLAAgentBridge("neat_aim2dsem")          # any sensor-only agent
 print(bridge.sensor_layout())                       # give you exactly what sensors to supply
 
 bridge.set_route([(52.5200, 13.4040), (52.5205, 13.4040), ...])   # GPS waypoints
+# Route from a CARLA map? Also pass its geo-reference (OpenDRIVE +lat_0/+lon_0):
+# bridge.set_route(gps_waypoints, geo_reference=(0.0, 0.0))        # Town01-07, Town10HD, Town12
 
 while driving:
     control = bridge.step(sensor_readings, dt=0.05)  # sensor_readings: {id: value} and delta-time 20fps
@@ -48,6 +50,13 @@ while driving:
 - gnss → `[lat,lon,alt]`; 
 - imu → `[ax,ay,az,gx,gy,gz,compass]`; 
 - speed → m/s
+
+**`geo_reference`.** Several agents (SimLingo, MindDrive, ORION, TransFuser v5/v6) work out their GPS
+reference point from the first point of the route. Without `geo_reference`, the bridge puts that point
+at (0, 0), so these agents anchor at the route start instead of the map origin. They still drive the same
+route, but rounding differs, so their controls are close to a live CARLA run but not bit-identical. If
+your route comes from a CARLA map, pass that map's geo-reference: the bridge then builds exactly the plan
+live PCLA gives the agent. For a real car there is no such map, so leave it out.
 
 The bridge converts to CARLA's exact wire format for you.
 
@@ -73,7 +82,7 @@ python bridge_sample.py neat_aim2dsem samples/carla_run
 
 `bridge_sample.py` loads the agent standalone, sets the route, and replays the sample
 one frame at a time, printing the throttle/steer/brake the agent produces each step —
-all in ~75 lines you can read top to bottom. `neat_aim2dsem` is a good first target:
+all in ~90 lines you can read top to bottom. `neat_aim2dsem` is a good first target:
 a single front camera (+ IMU / GPS / speed), **no LiDAR**.
 
 A fuller version of this script — which also renders an `overlay.mp4` (the controls
@@ -92,16 +101,28 @@ snippet under "Using the bridge in your own code" above). A sample is just:
 
 ```
 <sample>/
-  route.json       # {"waypoints": [[lat,lon], ...]}   the global plan
+  route.json       # {"waypoints": [[lat,lon], ...]}   the global plan; optional:
+                   #   "commands": ["LANEFOLLOW","LEFT",...] per waypoint, "geo_reference": [lat0,lon0]
   video.mp4        # front-camera frames, one per telemetry row
   telemetry.jsonl  # per-frame {gps:[lat,lon,alt], speed, imu:[7], dt}
 ```
 
-The bundled `samples/carla_run/` is one such export, recorded from a CARLA run as a
-worked example. One thing to get right when you make your own: camera agents steer
-toward a **GPS-derived target point**, so the camera, GPS and route must be
-*consistent frame-for-frame*. A video with an unrelated GPS route will load fine but
-won't steer sensibly.
+The bundled `samples/carla_run/` is one such export: a live PCLA run of `neat_aim2dsem`
+on Town02 (CARLA 0.9.16), exported with
+[`fidelity/make_carla_sample.py`](fidelity/make_carla_sample.py). It also ships
+`live_controls.csv`, the controls the agent produced in that live run. Replayed from the
+video, the steering follows the live run closely (correlation 0.99, the same turn direction
+in every turning frame). It is not bit-identical, because the video is compressed and the
+agent's second camera is resized from it. To keep this repository small, the video here is
+strongly compressed; a high-quality copy is in the
+[evaluation artifacts](https://huggingface.co/datasets/MasoudJTehrani/pcla-bridge-evaluations).
+
+Two things to get right when you make your own:
+- Camera agents steer toward a **GPS-derived target point**, so the camera, GPS and route
+  must be *consistent frame-for-frame*, in the same GPS convention. A video with an
+  unrelated (or sign-flipped) GPS route loads fine but won't steer sensibly.
+- Give **turn commands** if you have them. Without `commands`, every waypoint is
+  LANEFOLLOW, and agents that condition on commands may never be told to turn.
 
 ---
 
@@ -109,12 +130,12 @@ won't steer sensibly.
 ### Which agents work
 
 **Runnable:** the sensor-only agents:
-`tt`, `minddrive`, `orion`, `simlingo`, `lmdrive`, `interfuser`, `neat*`, `lav*`, `tfv3/4/5/6`, `wor`, `lbc`. 
+`tt`, `minddrive`, `orion`, `simlingo`, `interfuser`, `neat*`, `lav*`, `tfv3/4/5/6`, `wor`, `lbc`. 
 The bridge reads each agent's own `sensors()` and adapts automatically; it does **not** fabricate a
 missing sensor (you get a clear error). Names are exactly as in `agents.json` / `sample.py`, including seed suffixes (`tfv4_lav_0`).
 
 **Blocked** (with a clear message): 
-privileged agents (`plant`, `plant2`, `carl`, `roach`) read ground-truth pose + a simulator BEV map; and `autoware`, which is an external ROS 2 stack, not a `run_step` model.
+privileged agents: `plant`, `plant2`, `carl`, `roach` read ground-truth pose + a simulator BEV map, and `lmdrive` builds its language instructions from the CARLA world (HD map and traffic-light actors); and `autoware`, which is an external ROS 2 stack, not a `run_step` model.
 
 ---
 

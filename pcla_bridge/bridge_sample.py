@@ -4,9 +4,10 @@
     python bridge_sample.py neat_aim2dsem samples/nuscenes_run   # real-world data
     python bridge_sample.py neat_aim2dsem samples/carla_run      # in-domain CARLA
 
-A log is just three files: route.json ({"waypoints":[[lat,lon],...]}),
-video.mp4 (front-camera frames), and telemetry.jsonl (one row per frame:
-{"frame":<i>, "gps":[lat,lon,alt], "imu":[7], "speed":<m/s>, "dt":<s>}).
+A log is just three files: route.json ({"waypoints":[[lat,lon],...]}, optionally
+with "commands": ["LANEFOLLOW","LEFT",...] per waypoint and the map's
+"geo_reference": [lat0,lon0]), video.mp4 (front-camera frames), and telemetry.jsonl
+(one row per frame: {"frame":<i>, "gps":[lat,lon,alt], "imu":[7], "speed":<m/s>, "dt":<s>}).
 
 A fuller version of this script (overlay-video rendering, control.csv export, summary
 stats) is archived with the evaluation artifacts as `bridge_sample_full.py`:
@@ -50,6 +51,17 @@ def build_sensors(bridge, frame_bgr, tele, warned):
     return sensors
 
 
+def set_route_from_log(bridge, log):
+    """route.json -> bridge.set_route. Turn commands and geo_reference are optional."""
+    route = json.load(open(f"{log}/route.json"))
+    commands = route.get("commands")
+    if commands:                                   # agents need LEFT/RIGHT to take turns
+        from leaderboard_codes.route_manipulation import RoadOption
+        commands = [RoadOption[c] for c in commands]
+    bridge.set_route(route["waypoints"], commands=commands,
+                     geo_reference=route.get("geo_reference"))
+
+
 def main():
     agent = sys.argv[1] if len(sys.argv) > 1 else "neat_aim2dsem"
     log   = sys.argv[2] if len(sys.argv) > 2 else "samples/nuscenes_run"
@@ -57,8 +69,8 @@ def main():
     # 1) Load the agent standalone -- NO CARLA server is started.
     bridge = PCLAAgentBridge(agent)
 
-    # 2) Set the route (list of [lat, lon] GPS waypoints).
-    bridge.set_route(json.load(open(f"{log}/route.json"))["waypoints"])
+    # 2) Set the route: GPS waypoints (+ turn commands and map geo-reference, if given).
+    set_route_from_log(bridge, log)
 
     # 3) Replay: one video frame + one telemetry row per step -> one control each.
     cap, warned = cv2.VideoCapture(f"{log}/video.mp4"), set()

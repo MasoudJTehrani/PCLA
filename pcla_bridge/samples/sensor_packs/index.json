@@ -404,45 +404,6 @@
         "GPS",
         "SPEED"
       ]
-    },
-    "lmdrive_llava": {
-      "pack": "lmdrive_llava+vicuna+llama",
-      "sensors": [
-        "rgb_front",
-        "rgb_left",
-        "rgb_right",
-        "rgb_rear",
-        "lidar",
-        "imu",
-        "gps",
-        "speed"
-      ]
-    },
-    "lmdrive_vicuna": {
-      "pack": "lmdrive_llava+vicuna+llama",
-      "sensors": [
-        "rgb_front",
-        "rgb_left",
-        "rgb_right",
-        "rgb_rear",
-        "lidar",
-        "imu",
-        "gps",
-        "speed"
-      ]
-    },
-    "lmdrive_llama": {
-      "pack": "lmdrive_llava+vicuna+llama",
-      "sensors": [
-        "rgb_front",
-        "rgb_left",
-        "rgb_right",
-        "rgb_rear",
-        "lidar",
-        "imu",
-        "gps",
-        "speed"
-      ]
     }
   },
   "not_portable": {
@@ -451,6 +412,9 @@
     "carl_carl_0": "privileged: reads simulator ground-truth (ego pose / BEV map)",
     "carl_carlv11": "privileged: reads simulator ground-truth (ego pose / BEV map)",
     "carl_roach_0": "privileged: reads simulator ground-truth (ego pose / BEV map)",
-    "carl_plant_0": "privileged: reads simulator ground-truth (ego pose / BEV map)"
+    "carl_plant_0": "privileged: reads simulator ground-truth (ego pose / BEV map)",
+    "lmdrive_llama": "privileged: reads the CARLA world (HD map, traffic lights) to generate its instructions",
+    "lmdrive_llava": "privileged: reads the CARLA world (HD map, traffic lights) to generate its instructions",
+    "lmdrive_vicuna": "privileged: reads the CARLA world (HD map, traffic lights) to generate its instructions"
   }
 }

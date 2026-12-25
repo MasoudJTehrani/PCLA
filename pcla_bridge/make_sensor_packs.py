@@ -67,8 +67,13 @@ FORMAT_NOTES = {
 
 # Agent families the bridge refuses (mirrors pcla_bridge.py) — a real-sensor pack does
 # not apply, so we skip them and just note why in the index. Privileged agents read
-# simulator ground-truth (ego pose / BEV map); autoware is an external ROS 2 stack.
-PRIVILEGED_AGENTS = {"plant", "plant2", "carl"}
+# simulator state (value: what they read); autoware is an external ROS 2 stack.
+PRIVILEGED_AGENTS = {
+    "plant": "simulator ground-truth (ego pose / BEV map)",
+    "plant2": "simulator ground-truth (ego pose / BEV map)",
+    "carl": "simulator ground-truth (ego pose / BEV map)",
+    "lmdrive": "the CARLA world (HD map, traffic lights) to generate its instructions",
+}
 UNSUPPORTED_AGENTS = {"autoware"}
 
 
@@ -78,7 +83,7 @@ def not_portable_reason(agent_name):
     if base in UNSUPPORTED_AGENTS:
         return "not a run_step model (external ROS 2 stack)"
     if base in PRIVILEGED_AGENTS:
-        return "privileged: reads simulator ground-truth (ego pose / BEV map)"
+        return f"privileged: reads {PRIVILEGED_AGENTS[base]}"
     return None
 
 
@@ -383,11 +388,13 @@ def _write_index(out_dir, agent_index, nonportable=None):
         "",
         "> **Declared vs. used.** A pack lists every sensor the agent *declares* (its "
         "`sensors()`), which for a few variants includes sensors the loaded checkpoint "
-        "ignores. In particular `tfv6_noradar` and `tfv6_visiononly` still declare 4 "
-        "radars (TransFuser-v6 hardcodes `radar=True` in `sensors()`), but their configs "
-        "set `use_radar_detection=False`, so the model drops the radar branch. The bridge "
-        "auto-fills those radars with empty “no detections” frames, so a radar-less "
-        "source can still drive them; radar-using variants keep radar required.",
+        "ignores. TransFuser-v6 hardcodes `radar=True` in `sensors()`, so every tfv6 "
+        "variant declares 4 radars. Only `tfv6_visiononly` really ignores them: its "
+        "radar-detection branch is off and it uses no LiDAR, so the bridge auto-fills its "
+        "radars with empty “no detections” frames and a radar-less source can still drive "
+        "it. `tfv6_noradar` also turns the detection branch off, but the agent merges the "
+        "radar points into its LiDAR image, so its radar stays required, as for every "
+        "other variant.",
         "",
         "| agent | sensor pack | sensors |",
         "|---|---|---|",

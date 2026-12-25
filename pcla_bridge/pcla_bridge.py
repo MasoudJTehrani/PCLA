@@ -49,9 +49,10 @@ What YOU must still provide (marked `# >>> INTEGRATION`):
   * applying the returned control in your source (actuators, or the sim's
     vehicle-control input).
 
-Privileged agents (plant, plant2, carl, roach) are BLOCKED: they read ground-truth
-ego pose and a bird's-eye-view map from the CARLA simulator specifically, which a
-generic sensor source does not provide.
+Privileged agents (plant, plant2, carl, roach, lmdrive) are BLOCKED: they read
+simulator state that a generic sensor source does not provide. PlanT and CaRL read
+ground-truth ego pose and a bird's-eye-view map; LMDrive builds its language
+instructions from the CARLA world (HD map and traffic-light actors).
 """
 
 import importlib.util
@@ -66,9 +67,16 @@ import numpy as np
 import carla
 
 
-# Agents that read simulator ground-truth (exact pose and/or BEV semantic maps).
-# They cannot be driven from a generic sensor source and are refused up front.
-PRIVILEGED_AGENTS = {"plant", "plant2", "carl"}
+# Agents that read simulator state a generic sensor source does not provide.
+# They are refused up front. Value: what they read (shown in the error message).
+PRIVILEGED_AGENTS = {
+    "plant": "simulator ground-truth (ego pose / BEV map)",
+    "plant2": "simulator ground-truth (ego pose / BEV map)",
+    "carl": "simulator ground-truth (ego pose / BEV map)",
+    # Its InstructionPlanner calls vehicle.get_world() and reads the HD map and the
+    # traffic-light actors to generate the language instructions the model follows.
+    "lmdrive": "the CARLA world (HD map, traffic lights) to generate its instructions",
+}
 
 # Agents that are not sensor-in / control-out models at all, so this bridge does
 # not apply. `autoware` is a thin adapter to an external ROS 2 Autoware stack
@@ -99,6 +107,19 @@ def _find_pcla_root(start=None):
         d = parent
     # Fallback: assume the conventional PCLA/pcla_bridge/ layout.
     return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _gps_to_carla_xy(lat, lon, lat_ref, lon_ref):
+    """GPS -> CARLA world (x, y): the inverse of the projection CARLA uses for GNSS and
+    route GPS (leaderboard route_manipulation._location_to_gps), i.e. Mercator about the
+    map's geo-reference (lat_ref, lon_ref). x points east, y points south (CARLA frame)."""
+    R = 6378137.0                           # equatorial Earth radius (m), as CARLA uses
+    scale = math.cos(math.radians(lat_ref))
+    mx0 = scale * lon_ref * math.pi * R / 180.0
+    my0 = scale * R * math.log(math.tan((90.0 + lat_ref) * math.pi / 360.0))
+    mx = scale * lon * math.pi * R / 180.0
+    my = scale * R * math.log(math.tan((90.0 + lat) * math.pi / 360.0))
+    return mx - mx0, my0 - my
 
 
 class _StepTimestamp:
@@ -132,11 +153,11 @@ class PCLAAgentBridge:
                 f"feed sensor frames into, so this bridge does not apply.")
         if base in PRIVILEGED_AGENTS:
             raise ValueError(
-                f"Agent family '{base}' is privileged: it reads ground-truth ego "
-                f"pose and/or a simulator BEV map that a generic sensor source does "
-                f"not provide. It cannot be driven through this bridge. Use a sensor-only "
+                f"Agent family '{base}' is privileged: it reads "
+                f"{PRIVILEGED_AGENTS[base]}, which a generic sensor source does not "
+                f"provide. It cannot be driven through this bridge. Use a sensor-only "
                 f"agent (transfuser*, interfuser, neat, lav, wor/lbc, tt, "
-                f"minddrive, orion, simlingo, lmdrive).")
+                f"minddrive, orion, simlingo).")
 
         from pcla_functions import give_path, clear_agent_modules
         from leaderboard_codes.timer import GameTime
@@ -147,7 +168,7 @@ class PCLAAgentBridge:
         # Resolve agent + config paths and load the agent module in isolation,
         # exactly like PCLA.setup_agent does (so vendored forks don't collide).
         # give_path uses routePath only to populate an env var for a couple of
-        # agents (if, lmdrive); a placeholder is fine since routing here goes
+        # agents (if; lmdrive is refused above); a placeholder is fine since routing here goes
         # through set_route(), not a CARLA route file.
         agent_path, conf = give_path(agent_name, self.pcla_dir, routePath="pcla_bridge")
         module_dir = os.path.dirname(agent_path)
@@ -174,17 +195,27 @@ class PCLAAgentBridge:
         self._sensor_specs = {s["id"]: s for s in self.agent.sensors()}
 
         # Some agents DECLARE sensors their loaded checkpoint does not actually use.
-        # The clear case is TransFuser-v6's "noradar"/"visiononly" variants: tfv6's
-        # sensors() hardcodes radar=True, so it always declares 4 radars, but those
-        # configs set use_radar_detection=False -> the model's radar branch is off.
-        # The agent still *reads* input_data["radarN"] in tick(), so the key must
-        # exist; we auto-supply an empty (0,4) radar return (a valid "no detections"
-        # frame) rather than forcing a radar-less source (foreign sim, log, real car)
-        # to invent radar. Radar-USING variants (use_radar_detection=True) are left
-        # strict: their radar stays required, so we never silently degrade them.
+        # TransFuser-v6's sensors() hardcodes radar=True, so every variant declares 4
+        # radars. Radar reaches a tfv6 model two ways: (1) the radar-detection
+        # branch, off when the config sets use_radar_detection=False ("noradar",
+        # "visiononly"); (2) the base agent merges the radar points into the LiDAR
+        # cloud before rasterising it (expert config use_radars and
+        # save_radar_pc_as_lidar, both on by default). So "noradar" still sees radar
+        # through its LiDAR image, and feeding it empty radar measurably changes its
+        # controls. Only a model that ignores BOTH paths can do without radar: the
+        # detection branch off AND no LiDAR input (LTF, i.e. "visiononly", replaces
+        # the LiDAR image with a fixed positional grid) or no radar-into-LiDAR merge.
+        # For those the agent still reads input_data["radarN"] in tick(), so we
+        # auto-supply an empty (0,4) "no detections" return rather than forcing a
+        # radar-less source (foreign sim, log, real car) to invent radar. Every other
+        # variant keeps radar required, so we never silently degrade one.
         self._auto_zero_radar = set()
         cfg = getattr(self.agent, "training_config", None)
-        if cfg is not None and getattr(cfg, "use_radar_detection", True) is False:
+        exp = getattr(self.agent, "config_expert", None)
+        radar_in_lidar = exp is None or (getattr(exp, "use_radars", True)
+                                         and getattr(exp, "save_radar_pc_as_lidar", True))
+        if (cfg is not None and getattr(cfg, "use_radar_detection", True) is False
+                and (getattr(cfg, "LTF", False) or not radar_in_lidar)):
             self._auto_zero_radar = {
                 sid for sid, s in self._sensor_specs.items()
                 if s["type"] == "sensor.other.radar"
@@ -201,7 +232,7 @@ class PCLAAgentBridge:
         exactly which sensors, at which resolution/placement, you must supply."""
         return self._sensor_specs
 
-    def set_route(self, gps_waypoints, commands=None):
+    def set_route(self, gps_waypoints, commands=None, geo_reference=None):
         """Give the agent its global plan.
 
         Args:
@@ -209,13 +240,29 @@ class PCLAAgentBridge:
                             This is where you intend to drive.
             commands      : optional list of high-level commands per waypoint (see
                             RoadOption). Defaults to LANEFOLLOW everywhere.
+            geo_reference : optional (lat0, lon0), the GPS point of your map's origin.
+                            When given, the world-coordinate plan is built with CARLA's
+                            own GNSS projection about that point, so it is exactly the plan
+                            a live CARLA run hands the agent. For a CARLA map this is the
+                            `+lat_0` / `+lon_0` of its OpenDRIVE geoReference: (0.0, 0.0)
+                            for Town01-07, Town10HD and Town12. Leave it None when your
+                            route has no such map (e.g. a real car): the plan is then
+                            anchored at the first waypoint.
+
+        Why geo_reference matters: SimLingo, MindDrive, ORION and TransFuser v5/v6
+        estimate the GPS reference from the first world-plan point. Without a
+        geo_reference that point is (0, 0), so they place their origin at the route start
+        instead of the map origin. They still drive the same route, but float
+        rounding differs, so their controls are not bit-identical to a live CARLA
+        run. With the map's geo_reference they are (verified on Town02).
 
         NOTE ON FRAMES (the part that needs validation on real hardware):
         Agents match live GPS against these waypoints in a metric frame obtained
         by converting lat/lon -> local meters. Below we build the world plan with a
-        simple local equirectangular projection relative to the first waypoint.
-        That is internally consistent, and PCLA's GNSS sign-guard will reconcile the
-        latitude/longitude sign convention automatically — but you MUST verify, with
+        simple local equirectangular projection relative to the first waypoint (or,
+        with geo_reference, CARLA's projection). That is internally consistent, and
+        PCLA's GNSS sign-guard will reconcile the latitude/longitude sign convention
+        automatically — but you MUST verify, with
         the vehicle stationary at a known point, that the agent's computed position
         lands where you expect before trusting any steering it produces.
         """
@@ -234,9 +281,13 @@ class PCLAAgentBridge:
             lat, lon = wp[0], wp[1]
             alt = wp[2] if len(wp) > 2 else 0.0
             global_plan_gps.append(({"lat": lat, "lon": lon, "z": alt}, cmd))
-            # local ENU-ish meters relative to the first waypoint
-            x = (lon - gps_waypoints[0][1]) * m_per_deg_lon
-            y = (lat - lat0) * m_per_deg_lat
+            if geo_reference is not None:
+                # CARLA world frame of the map whose origin is geo_reference
+                x, y = _gps_to_carla_xy(lat, lon, geo_reference[0], geo_reference[1])
+            else:
+                # local ENU-ish meters relative to the first waypoint
+                x = (lon - gps_waypoints[0][1]) * m_per_deg_lon
+                y = (lat - lat0) * m_per_deg_lat
             tf = carla.Transform(carla.Location(x=x, y=y, z=alt))
             global_plan_world.append((tf, cmd))
 
@@ -285,7 +336,7 @@ class PCLAAgentBridge:
 
     def _marshal(self, sensors):
         """Convert natural readings into CARLA's { id: (frame, array) } format."""
-        # Fill in radars the loaded model ignores (tfv6 noradar/visiononly) with an
+        # Fill in radars the loaded model ignores (tfv6 visiononly) with an
         # empty "no detections" frame, unless the caller supplied one. See __init__.
         if self._auto_zero_radar:
             sensors = dict(sensors)  # don't mutate the caller's dict

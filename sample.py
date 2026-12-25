@@ -5,7 +5,7 @@ from PCLA import PCLA
 
 
 def main():
-    # 10.21.13.26
+    # 0.11.03.16
     HOST_IP  = "localhost" # Change to the IP of the machine running CARLA if not on the same machine
     client = carla.Client(HOST_IP, 2000)
     client.set_timeout(10.0)
